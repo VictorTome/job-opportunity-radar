@@ -14,7 +14,7 @@ flowchart LR
     B --> N[Normalize + de-duplicate]
     A --> N
     E --> N
-    N --> F{Rule pre-filter<br/>field · location · salary<br/>age · work authorization}
+    N --> F{Rule pre-filter<br/>field · level<br/>location · age}
     F -- rejected --> S[(Postgres / SQLite)]
     F -- candidate --> C[Claude assessment<br/>forced JSON tool call]
     C --> S
@@ -25,7 +25,7 @@ flowchart LR
 
 1. **Extract.** Each source returns a common `Job` record. A failing source is logged and skipped; the run continues.
 2. **De-duplicate.** The same opening often appears on several boards, so jobs are keyed by company + title. Anything already in the database is ignored. That makes runs idempotent and means no job is ever sent to the LLM twice.
-3. **Pre-filter (no tokens).** Rules in `profile.yaml` reject postings that are stale, out of field, too senior or junior, closed to candidates in Brazil, below the salary floor, or that require work authorization elsewhere. Every rejection is stored with its reason, so the filters can be audited and tuned.
+3. **Pre-filter (no tokens).** Rules in `profile.yaml` reject postings that are stale, out of field, too senior or junior, or closed to candidates in Brazil. Salary and work-authorization requirements are not filtered out; Claude reports them in the assessment. Every rejection is stored with its reason, so the filters can be audited and tuned.
 4. **Assess (Claude).** Each candidate gets one call with a forced tool call. The answer is always valid JSON: track, fit score, location eligibility, contract type, estimated pay, why it fits, gaps and red flags. The instructions and the profile sit in a cached system prompt.
 5. **Rank and deliver.** Fit score is weighted by track. *Core* is the candidate's field. *Bilingual* covers roles outside the field that ask for English + Portuguese; these get a lower weight and a higher bar. The best new jobs go to a Markdown file and, optionally, to Telegram or a webhook (for example n8n → WhatsApp).
 6. **Track.** The same table is the application tracker: `new → shortlisted → applied → interview → offer / rejected / discarded`.

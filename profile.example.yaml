@@ -25,7 +25,6 @@ search:
     Data Engineer, Analytics Engineer, AI / Automation Engineer, Data Analyst,
     BI, and data roles in operations, logistics or supply chain.
     Mid-level preferred; senior is acceptable.
-  min_monthly_usd: 3000
   contract_types: [contractor, employee_eor]
   max_age_days: 14
 
@@ -44,14 +43,6 @@ search:
   # A location passes when it mentions one of these (or is just "Remote").
   location_allow: [worldwide, anywhere, global, latam, latin america, south america,
     americas, brazil, brasil, utc-3, goiânia, goiania]
-
-  # Regexes that mean "you must be authorized to work in another country".
-  reject_description_patterns:
-    - security clearance
-    - \bu\.?s\.? citizen
-    - green card
-    - must (be located|reside|live) in the (us|u\.s\.|united states|uk|eu)
-    - authorized to work in the (united states|us|uk|eu)\b(?!.*latam)
 
 scoring:
   model: claude-haiku-5-5

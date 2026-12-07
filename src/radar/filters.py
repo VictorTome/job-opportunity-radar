@@ -1,5 +1,6 @@
 """Deterministic pre-filter. It runs before the LLM so tokens are only spent
-on jobs that could plausibly fit: right field, open to Brazil, recent, paid enough.
+on jobs that could plausibly fit: right field, right level, open to Brazil, recent.
+Salary and work-authorization requirements are not filtered; Claude reports them.
 """
 
 from __future__ import annotations
@@ -58,14 +59,6 @@ def evaluate(job: Job, profile: dict, now: datetime | None = None) -> Verdict:
 
     if not location_ok(job.location, search):
         return Verdict(False, "location")
-
-    for pattern in search.get("reject_description_patterns", []):
-        if re.search(pattern, text, re.I):
-            return Verdict(False, "work-authorization")
-
-    salary = job.monthly_usd_range()
-    if salary and salary[1] < search.get("min_monthly_usd", 0):
-        return Verdict(False, "salary")
 
     if _any_word(search.get("core_title_keywords", []), title):
         return Verdict(True, track=CORE)

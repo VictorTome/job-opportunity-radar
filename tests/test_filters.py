@@ -68,16 +68,10 @@ def test_stale():
     assert evaluate(old, PROFILE, NOW).reason == "stale"
 
 
-def test_salary_below_minimum():
+def test_low_salary_is_kept():
     low = job(salary_min=20000, salary_max=30000, salary_currency="USD", salary_period="year")
-    assert evaluate(low, PROFILE, NOW).reason == "salary"
+    assert evaluate(low, PROFILE, NOW).keep
 
 
-def test_non_usd_salary_is_not_judged():
-    brl = job(salary_min=8000, salary_max=9000, salary_currency="BRL", salary_period="month")
-    assert evaluate(brl, PROFILE, NOW).keep
-
-
-def test_work_authorization():
-    v = evaluate(job(description="Must be a U.S. citizen. Python."), PROFILE, NOW)
-    assert v.reason == "work-authorization"
+def test_citizenship_requirement_is_kept():
+    assert evaluate(job(description="Must be a U.S. citizen. Python."), PROFILE, NOW).keep

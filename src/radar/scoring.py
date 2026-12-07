@@ -77,6 +77,9 @@ Scoring guide for fit_score:
 - 0-39: poor match.
 Be skeptical: do not inflate scores. If the posting says or clearly implies that
 candidates must live in a country other than Brazil, location_eligible is "no".
+A citizenship or work-authorization requirement alone does not make it "no":
+record it in red_flags instead. Never lower fit_score because of salary; just
+report est_monthly_usd.
 If the description is only a short snippet, score from the title and context and
 say so in gaps.
 
@@ -133,7 +136,7 @@ class Scorer:
 def _public_search(profile: dict) -> dict:
     """The parts of the search config that help the model judge a posting."""
     search = profile.get("search", {})
-    keys = ("min_monthly_usd", "contract_types", "target_roles")
+    keys = ("contract_types", "target_roles")
     return {k: search[k] for k in keys if k in search}
 
 
