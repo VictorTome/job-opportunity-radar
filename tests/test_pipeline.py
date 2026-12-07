@@ -1,0 +1,101 @@
+"""End-to-end run with fake sources and a fake Claude client."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+import yaml
+
+from radar import cli, scoring
+from radar.models import Job
+from radar.store import Store
+
+PROFILE = yaml.safe_load(Path("profile.example.yaml").read_text(encoding="utf-8"))
+
+
+class FakeMessages:
+    def __init__(self):
+        self.calls = []
+
+    def create(self, **kwargs):
+        self.calls.append(kwargs)
+        title = kwargs["messages"][0]["content"].splitlines()[0]
+        bilingual = "Support" in title
+        result = {
+            "track": "bilingual" if bilingual else "core",
+            "fit_score": 90,
+            "location_eligible": "yes",
+            "contract_type": "contractor",
+            "seniority": "mid",
+            "est_monthly_usd": 5000,
+            "summary_pt": "Vaga de teste.",
+            "why_fit": ["Python"],
+            "gaps": [],
+            "red_flags": [],
+        }
+        return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=result)])
+
+
+def fake_jobs():
+    now = datetime.now(UTC)
+    return [
+        Job("remotive", "1", "Data Engineer", "Acme", "https://a/1", "LATAM", "Python", now),
+        Job("remoteok", "2", "Data Engineer", "ACME", "https://b/2", "Worldwide", "dup", now),
+        Job("remotive", "3", "Support Specialist", "Beta", "https://a/3", "Brazil",
+            "English and Portuguese", now),
+        Job("remotive", "4", "Graphic Designer", "Gamma", "https://a/4", "Remote", "", now),
+    ]
+
+
+def test_scorer_forces_tool_and_caches_system():
+    fake = SimpleNamespace(messages=FakeMessages())
+    result = scoring.Scorer(PROFILE, client=fake).assess(fake_jobs()[0])
+    call = fake.messages.calls[0]
+    assert call["tool_choice"]["name"] == "record_assessment"
+    assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert result["fit_score"] == 90
+
+
+def test_priority_weights():
+    base = {"track": "core", "fit_score": 80, "location_eligible": "yes"}
+    assert scoring.priority(base, PROFILE) == 80
+    assert scoring.priority({**base, "track": "bilingual"}, PROFILE) == 48
+    assert scoring.priority({**base, "location_eligible": "no"}, PROFILE) == 0
+
+
+def test_full_run(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("CI", raising=False)
+    db = f"sqlite:///{tmp_path / 'radar.db'}"
+    monkeypatch.setenv("DATABASE_URL", db)
+    monkeypatch.setattr(cli.sources, "fetch_all", lambda cfg: (fake_jobs(), {"fake": 4}))
+    fake = SimpleNamespace(messages=FakeMessages())
+    monkeypatch.setattr(scoring.Scorer, "__init__", _patched_init(fake))
+    monkeypatch.setattr(cli.notify, "send", lambda d: [])
+
+    args = SimpleNamespace(dry_run=False, no_llm=False, limit=None, verbose=False)
+    assert cli.cmd_run(args, PROFILE, {}) == 0
+
+    store = Store(db)
+    assert store.stats() == {"ok": 2, "off-field": 1}  # duplicate "Data Engineer" merged
+    assert len(fake.messages.calls) == 2
+    digest_md = next(Path("out").glob("digest-*.md")).read_text(encoding="utf-8")
+    assert "Data Engineer" in digest_md and "Support Specialist" in digest_md
+
+    # A second run finds nothing new and spends no tokens.
+    assert cli.cmd_run(args, PROFILE, {}) == 0
+    assert len(fake.messages.calls) == 2
+
+    key = store.by_status("new")[0]["key"]
+    assert store.set_status(key, "applied")
+    assert json.loads(store.by_status("applied")[0]["assessment"])["fit_score"] == 90
+
+
+def _patched_init(fake):
+    original = scoring.Scorer.__init__
+
+    def init(self, profile, client=None):
+        original(self, profile, client=fake)
+
+    return init

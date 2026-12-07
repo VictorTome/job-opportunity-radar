@@ -1,0 +1,70 @@
+# Candidate profile and search rules.
+#
+# Copy to profile.yaml (git-ignored) and edit. In GitHub Actions the content of
+# profile.yaml is stored as the PROFILE_YAML secret, so it never becomes public.
+
+candidate:
+  headline: Data Engineer (mid-level) building production data systems for logistics
+  based_in: Goiânia, Brazil (UTC-3)
+  languages: [English (fluent), Portuguese (native)]
+  summary: >
+    Builds automated data products that replace spreadsheet-driven operations:
+    Python ETL with validation on GitHub Actions, PostgreSQL, TypeScript web apps,
+    n8n and WhatsApp automations. Postgraduate program in AI & Machine Learning.
+    Background in corporate banking, operations and law.
+  skills:
+    strong: [Python, pandas, SQL, PostgreSQL, ETL/ELT, data validation, REST APIs,
+             GitHub Actions, process automation, n8n]
+    working: [TypeScript, Next.js, React, Node.js, Prisma, Vercel, scikit-learn,
+              XGBoost, LLM applications]
+    learning: [dbt, Airflow, cloud data warehouses]
+  domains: [logistics, last-mile delivery, operations analytics, banking]
+
+search:
+  target_roles: >
+    Data Engineer, Analytics Engineer, AI / Automation Engineer, Data Analyst,
+    BI, and data roles in operations, logistics or supply chain.
+    Mid-level preferred; senior is acceptable.
+  min_monthly_usd: 3000
+  contract_types: [contractor, employee_eor]
+  max_age_days: 14
+
+  # Job titles that put a posting in the main ("core") track.
+  core_title_keywords: [data, analytics, analyst, etl, elt, bi, business intelligence,
+    dbt, airflow, sql, python, automation, ai engineer, ml engineer, machine learning,
+    llm, integration, operations, logistics, supply chain, reporting]
+
+  # Postings outside the field still qualify (with lower weight) when they ask
+  # for English + Portuguese.
+  bilingual_keywords: [portuguese, português, portugues, brazilian, pt-br]
+
+  exclude_title_keywords: [intern, internship, estágio, estagio, trainee, junior,
+    director, vp, vice president, head of, principal, chief, data entry]
+
+  # A location passes when it mentions one of these (or is just "Remote").
+  location_allow: [worldwide, anywhere, global, latam, latin america, south america,
+    americas, brazil, brasil, utc-3, goiânia, goiania]
+
+  # Regexes that mean "you must be authorized to work in another country".
+  reject_description_patterns:
+    - security clearance
+    - \bu\.?s\.? citizen
+    - green card
+    - must (be located|reside|live) in the (us|u\.s\.|united states|uk|eu)
+    - authorized to work in the (united states|us|uk|eu)\b(?!.*latam)
+
+scoring:
+  model: claude-haiku-5-5
+  max_jobs_per_run: 60
+  max_description_chars: 6000
+  core_weight: 1.0
+  bilingual_weight: 0.6
+  unclear_location_weight: 0.85
+  # Minimum fit_score (0-100) to appear in the digest. Bilingual jobs get a higher
+  # bar, fewer slots and a lower ranking weight.
+  min_fit_core: 60
+  min_fit_bilingual: 70
+
+digest:
+  top_core: 15
+  top_bilingual: 5

@@ -1,0 +1,28 @@
+# Job sources. Set enabled: false to switch one off.
+# Run `radar check-sources` to see how many jobs each one returns.
+
+remotive: {}          # remote jobs board; API asks for at most 4 requests a day
+remoteok: {}          # remote jobs board
+weworkremotely: {}    # remote jobs board (RSS)
+himalayas:            # remote jobs board; country filter keeps jobs open to Brazil
+  country: Brazil
+  queries: [data engineer, analytics engineer, data analyst, automation, machine learning,
+            portuguese]
+
+# Company career pages. Add the board name from the company's careers URL:
+#   job-boards.greenhouse.io/<board>, jobs.lever.co/<board>, jobs.ashbyhq.com/<board>
+# Unknown boards are skipped with a warning.
+greenhouse:
+  boards: [gitlab, canonical]
+lever:
+  boards: []
+ashby:
+  boards: [supabase, posthog]
+
+# LinkedIn, Indeed and Wellfound have no public job API and forbid scraping.
+# Create job alerts on each site; the radar reads the alert emails over IMAP.
+# Needs IMAP_HOST, IMAP_USER and IMAP_PASSWORD (a Gmail app password).
+email_alerts:
+  folder: INBOX
+  lookback_days: 3
+  providers: [linkedin, indeed, wellfound]
