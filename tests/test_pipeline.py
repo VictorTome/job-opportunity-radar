@@ -24,7 +24,9 @@ class FakeMessages:
         bilingual = "Support" in title
         result = {
             "track": "bilingual" if bilingual else "core",
-            "fit_score": 90,
+            "archetype": "other" if bilingual else "data_engineer",
+            "scores": {"role_fit": 5, "skills_match": 5, "seniority_fit": 4,
+                       "domain_fit": 4, "remote_fit": 5, "growth": 4},
             "location_eligible": "yes",
             "contract_type": "contractor",
             "seniority": "mid",
@@ -54,11 +56,27 @@ def test_scorer_forces_tool_and_caches_system():
     call = fake.messages.calls[0]
     assert call["tool_choice"]["name"] == "record_assessment"
     assert call["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert result["fit_score"] == 90
+    assert result["fit_score"] == 91 and result["grade"] == "A"
+    props = call["tools"][0]["input_schema"]["properties"]
+    assert "fit_score" not in props and "scores" in props
+
+
+def test_fit_from_scores_and_grades():
+    assert scoring.fit_from_scores({k: 5 for k in scoring.DIMENSIONS}) == 100
+    assert scoring.fit_from_scores({k: 1 for k in scoring.DIMENSIONS}) == 0
+    assert scoring.fit_from_scores({k: 3 for k in scoring.DIMENSIONS}) == 50
+    assert scoring.fit_from_scores({"role_fit": 5}, {"role_fit": 1.0}) == 100
+    assert [scoring.grade(x) for x in (90, 72, 60, 45, 10)] == ["A", "B", "C", "D", "F"]
+
+
+def test_archetype_weight_in_priority():
+    base = {"track": "core", "fit_score": 80, "location_eligible": "yes", "archetype": "other"}
+    assert scoring.priority(base, PROFILE) == 56  # 80 * 0.7
 
 
 def test_priority_weights():
-    base = {"track": "core", "fit_score": 80, "location_eligible": "yes"}
+    base = {"track": "core", "fit_score": 80, "location_eligible": "yes",
+            "archetype": "data_engineer"}
     assert scoring.priority(base, PROFILE) == 80
     assert scoring.priority({**base, "track": "bilingual"}, PROFILE) == 48
     assert scoring.priority({**base, "location_eligible": "no"}, PROFILE) == 0
@@ -89,7 +107,7 @@ def test_full_run(tmp_path, monkeypatch):
 
     key = store.by_status("new")[0]["key"]
     assert store.set_status(key, "applied")
-    assert json.loads(store.by_status("applied")[0]["assessment"])["fit_score"] == 90
+    assert json.loads(store.by_status("applied")[0]["assessment"])["fit_score"] == 91
 
 
 def _patched_init(fake):

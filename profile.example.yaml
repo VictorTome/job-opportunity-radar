@@ -48,6 +48,22 @@ scoring:
   model: claude-haiku-5-5
   max_jobs_per_run: 60
   max_description_chars: 6000
+  # Weight of each 1-5 rating in the 0-100 fit score (normalized, any scale).
+  weights:
+    role_fit: 0.25
+    skills_match: 0.25
+    seniority_fit: 0.15
+    domain_fit: 0.10
+    remote_fit: 0.15
+    growth: 0.10
+  # Ranking multiplier per role archetype.
+  archetype_weights:
+    data_engineer: 1.0
+    analytics_engineer: 1.0
+    ai_automation_engineer: 1.0
+    data_analyst_bi: 0.9
+    ops_logistics_analytics: 0.9
+    other: 0.7
   core_weight: 1.0
   bilingual_weight: 0.6
   unclear_location_weight: 0.85

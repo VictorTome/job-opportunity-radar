@@ -46,15 +46,19 @@ def to_markdown(digest: dict) -> str:
             lines += ["Nenhuma nova acima do corte.", ""]
             continue
         lines += [
-            "| Prioridade | Vaga | Empresa | Pagamento | Contrato "
+            "| Prioridade | Nota | Vaga | Empresa | Pagamento | Contrato "
             "| Por que encaixa | Lacunas | Fonte |",
-            "|---|---|---|---|---|---|---|---|",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for r in rows:
             a = _assessment(r)
             lines.append(
-                "| {p:.0f} | [{t}]({u}) | {c} | {pay} | {ct} | {why} | {gaps} | {src} |".format(
+                (
+                    "| {p:.0f} | {g} | [{t}]({u}) | {c} | {pay} | {ct} "
+                    "| {why} | {gaps} | {src} |"
+                ).format(
                     p=r.get("priority") or 0,
+                    g=a.get("grade", "—"),
                     t=r["title"].replace("|", "/"),
                     u=r["url"],
                     c=(r.get("company") or "—").replace("|", "/"),
@@ -82,7 +86,8 @@ def to_message(digest: dict) -> str:
             a = _assessment(r)
             company = f" @ {r['company']}" if r.get("company") else ""
             parts.append(
-                f"• [{r.get('priority', 0):.0f}] {r['title']}{company} — {_pay(a)}\n"
+                f"• [{a.get('grade', '?')} {r.get('priority', 0):.0f}] "
+                f"{r['title']}{company} — {_pay(a)}\n"
                 f"  {a.get('summary_pt', '')}\n  {r['url']}"
             )
     if len(parts) == 1:

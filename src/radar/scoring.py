@@ -17,6 +17,34 @@ from radar.textutil import truncate
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 
+# Each dimension is rated 1-5 by the model; the weighted average becomes the
+# 0-100 fit score in code, so weights can be tuned without re-prompting.
+DIMENSIONS = {
+    "role_fit": "Title and responsibilities versus the candidate's target roles.",
+    "skills_match": "Required stack versus the candidate's strong and working skills.",
+    "seniority_fit": "Expected level versus the candidate (mid-level, senior acceptable).",
+    "domain_fit": "Relevance of the business domain to the candidate's experience.",
+    "remote_fit": "Hireable from Brazil, timezone overlap and contract model.",
+    "growth": "Career value: international exposure, modern data/AI work, company quality.",
+}
+DEFAULT_WEIGHTS = {
+    "role_fit": 0.25,
+    "skills_match": 0.25,
+    "seniority_fit": 0.15,
+    "domain_fit": 0.10,
+    "remote_fit": 0.15,
+    "growth": 0.10,
+}
+ARCHETYPES = [
+    "data_engineer",
+    "analytics_engineer",
+    "ai_automation_engineer",
+    "data_analyst_bi",
+    "ops_logistics_analytics",
+    "other",
+]
+GRADES = ((85, "A"), (70, "B"), (55, "C"), (40, "D"), (0, "F"))
+
 ASSESSMENT_TOOL = {
     "name": "record_assessment",
     "description": "Record how well one job posting fits the candidate.",
@@ -29,7 +57,16 @@ ASSESSMENT_TOOL = {
                 "description": "core = within the candidate's field; bilingual = outside "
                 "the field but requires English + Portuguese; irrelevant = neither.",
             },
-            "fit_score": {"type": "integer", "minimum": 0, "maximum": 100},
+            "archetype": {"type": "string", "enum": ARCHETYPES},
+            "scores": {
+                "type": "object",
+                "description": "Rate each dimension from 1 (poor) to 5 (excellent).",
+                "properties": {
+                    k: {"type": "integer", "minimum": 1, "maximum": 5, "description": v}
+                    for k, v in DIMENSIONS.items()
+                },
+                "required": list(DIMENSIONS),
+            },
             "location_eligible": {
                 "type": "string",
                 "enum": ["yes", "no", "unclear"],
@@ -54,7 +91,8 @@ ASSESSMENT_TOOL = {
         },
         "required": [
             "track",
-            "fit_score",
+            "archetype",
+            "scores",
             "location_eligible",
             "contract_type",
             "seniority",
@@ -70,15 +108,13 @@ ASSESSMENT_TOOL = {
 SYSTEM_PROMPT = """You screen job postings for one candidate who wants an \
 international remote role. Judge each posting strictly against the profile below.
 
-Scoring guide for fit_score:
-- 85-100: strong match of field, stack and level; the candidate could interview tomorrow.
-- 65-84: good match with one or two learnable gaps.
-- 40-64: adjacent role; possible but a stretch.
-- 0-39: poor match.
-Be skeptical: do not inflate scores. If the posting says or clearly implies that
+Rate every dimension in `scores` from 1 to 5:
+5 = excellent match, 4 = good with a learnable gap, 3 = possible stretch,
+2 = weak, 1 = clear mismatch. Pick the closest archetype for the role.
+Be skeptical: do not inflate ratings. If the posting says or clearly implies that
 candidates must live in a country other than Brazil, location_eligible is "no".
 A citizenship or work-authorization requirement alone does not make it "no":
-record it in red_flags instead. Never lower fit_score because of salary; just
+record it in red_flags instead. Never lower a rating because of salary; just
 report est_monthly_usd.
 If the description is only a short snippet, score from the title and context and
 say so in gaps.
@@ -98,6 +134,7 @@ class Scorer:
         scoring = profile.get("scoring", {})
         self.model = scoring.get("model", DEFAULT_MODEL)
         self.max_chars = scoring.get("max_description_chars", 6000)
+        self.weights = {**DEFAULT_WEIGHTS, **scoring.get("weights", {})}
         profile_yaml = yaml.safe_dump(
             {"candidate": profile.get("candidate", {}), "search": _public_search(profile)},
             allow_unicode=True,
@@ -129,8 +166,26 @@ class Scorer:
         )
         for block in message.content:
             if getattr(block, "type", None) == "tool_use":
-                return dict(block.input)
+                return add_fit(dict(block.input), self.weights)
         raise ValueError("model did not return an assessment")
+
+
+def fit_from_scores(scores: dict, weights: dict | None = None) -> int:
+    """Weighted 1-5 ratings mapped to 0-100. Missing ratings count as 1."""
+    weights = weights or DEFAULT_WEIGHTS
+    total = sum(weights.values()) or 1.0
+    avg = sum(w * float(scores.get(k, 1)) for k, w in weights.items()) / total
+    return round((min(max(avg, 1.0), 5.0) - 1) / 4 * 100)
+
+
+def grade(fit: float) -> str:
+    return next(letter for floor, letter in GRADES if fit >= floor)
+
+
+def add_fit(assessment: dict, weights: dict | None = None) -> dict:
+    """Attach the computed fit_score and letter grade to a model assessment."""
+    fit = fit_from_scores(assessment.get("scores") or {}, weights)
+    return {**assessment, "fit_score": fit, "grade": grade(fit)}
 
 
 def _public_search(profile: dict) -> dict:
@@ -150,6 +205,8 @@ def priority(assessment: dict, profile: dict) -> float:
         if assessment.get("track") == BILINGUAL
         else weights.get("core_weight", 1.0)
     )
+    archetype_weights = weights.get("archetype_weights", {})
+    weight *= archetype_weights.get(assessment.get("archetype", "other"), 1.0)
     score = float(assessment.get("fit_score", 0)) * weight
     if assessment.get("location_eligible") == "unclear":
         score *= weights.get("unclear_location_weight", 0.85)
