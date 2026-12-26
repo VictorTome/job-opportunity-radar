@@ -117,3 +117,24 @@ def _patched_init(fake):
         original(self, profile, client=fake)
 
     return init
+
+
+def test_funnel_counts_furthest_stage(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'f.db'}")
+    now = datetime.now(UTC)
+    for i, fit in enumerate((90, 70, 50)):
+        job = Job("t", str(i), f"Data Engineer {i}", f"Co{i}", "u", "Remote", "d", now)
+        store.insert(job, "ok", "core")
+        store.save_assessment(job.key, "core", fit, float(fit), "{}")
+    keys = [r["key"] for r in store.by_status("new")]
+    k90, k70, k50 = sorted(keys, key=lambda k: -next(
+        r["fit_score"] for r in store.by_status("new") if r["key"] == k))
+    for status in ("applied", "interview", "rejected"):
+        store.set_status(k90, status)
+    store.set_status(k70, "applied")
+    store.set_status(k50, "discarded")
+    stages = {s["stage"]: s for s in store.funnel()["stages"]}
+    assert stages["scored_relevant"]["count"] == 3
+    assert stages["applied"]["count"] == 2 and stages["applied"]["avg_fit"] == 80
+    assert stages["interview"]["count"] == 1 and stages["interview"]["avg_fit"] == 90
+    assert stages["offer"]["count"] == 0

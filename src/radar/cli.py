@@ -122,6 +122,18 @@ def cmd_mark(args, profile, sources_cfg) -> int:
     return 0 if ok else 1
 
 
+def cmd_funnel(args, profile, sources_cfg) -> int:
+    stages = _store().funnel()["stages"]
+    previous = None
+    print(f"{'stage':16} {'jobs':>5} {'conv.':>6} {'avg fit':>8}")
+    for s in stages:
+        conv = f"{s['count'] / previous:.0%}" if previous else "—"
+        avg = f"{s['avg_fit']:.0f}" if s["avg_fit"] is not None else "—"
+        print(f"{s['stage']:16} {s['count']:>5} {conv:>6} {avg:>8}")
+        previous = s["count"] or None
+    return 0
+
+
 def cmd_check_sources(args, profile, sources_cfg) -> int:
     _, per_source = sources.fetch_all(sources_cfg)
     for name, count in per_source.items():
@@ -152,6 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     mark.add_argument("key")
     mark.add_argument("status", choices=STATUSES)
 
+    sub.add_parser("funnel", help="conversion from scored jobs to offers, with avg fit")
+
     sub.add_parser("check-sources", help="test every source and print how many jobs it returns")
 
     args = parser.parse_args(argv)
@@ -166,6 +180,7 @@ def main(argv: list[str] | None = None) -> int:
         "run": cmd_run,
         "list": cmd_list,
         "mark": cmd_mark,
+        "funnel": cmd_funnel,
         "check-sources": cmd_check_sources,
     }[args.command]
     return handler(args, profile, sources_cfg)

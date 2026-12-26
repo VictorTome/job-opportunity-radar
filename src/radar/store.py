@@ -40,6 +40,19 @@ CREATE TABLE IF NOT EXISTS jobs (
 )
 """
 
+# Every status change is appended here, so the funnel can be measured even after
+# a job moves on (e.g. applied -> interview -> rejected).
+EVENTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS job_events (
+    key TEXT NOT NULL,
+    status TEXT NOT NULL,
+    at TEXT NOT NULL
+)
+"""
+
+# Funnel stages in order; reaching a later stage implies the earlier ones.
+STAGES = ("shortlisted", "applied", "interview", "offer")
+
 COLUMNS = (
     "key, source, source_id, title, company, url, location, published_at, first_seen, "
     "salary_monthly_min, salary_monthly_max, prefilter, hint_track, description"
@@ -64,6 +77,7 @@ class Store:
             self.conn.row_factory = sqlite3.Row
             self.ph = "?"
         self._exec(SCHEMA)
+        self._exec(EVENTS_SCHEMA)
 
     def _exec(self, sql: str, params: tuple = ()):
         cur = self.conn.cursor()
@@ -132,11 +146,49 @@ class Store:
     def set_status(self, key: str, status: str) -> bool:
         if status not in STATUSES:
             raise ValueError(f"status must be one of {', '.join(STATUSES)}")
+        now = _now()
         cur = self._exec(
             "UPDATE jobs SET status = ?, status_updated_at = ? WHERE key = ?",
-            (status, _now(), key),
+            (status, now, key),
         )
-        return cur.rowcount > 0
+        if cur.rowcount > 0:
+            self._exec(
+                "INSERT INTO job_events (key, status, at) VALUES (?, ?, ?)", (key, status, now)
+            )
+            return True
+        return False
+
+    def funnel(self) -> dict:
+        """Counts per funnel stage plus the average fit score at each stage.
+
+        A job counts for every stage up to the furthest one it reached, so
+        conversion rates stay meaningful after rejections.
+        """
+        rows = self._rows(
+            "SELECT j.key, j.fit_score, e.status FROM jobs j "
+            "JOIN job_events e ON e.key = j.key"
+        )
+        reached: dict[str, int] = {}
+        fit: dict[str, int | None] = {}
+        for r in rows:
+            fit[r["key"]] = r["fit_score"]
+            if r["status"] in STAGES:
+                reached[r["key"]] = max(reached.get(r["key"], -1), STAGES.index(r["status"]))
+        relevant = self._rows(
+            "SELECT COUNT(*) AS n, AVG(fit_score) AS avg FROM jobs WHERE priority > 0"
+        )[0]
+        stages = [{"stage": "scored_relevant", "count": relevant["n"], "avg_fit": relevant["avg"]}]
+        for i, stage in enumerate(STAGES):
+            keys = [k for k, s in reached.items() if s >= i]
+            scores = [fit[k] for k in keys if fit.get(k) is not None]
+            stages.append(
+                {
+                    "stage": stage,
+                    "count": len(keys),
+                    "avg_fit": sum(scores) / len(scores) if scores else None,
+                }
+            )
+        return {"stages": stages}
 
     def by_status(self, status: str) -> list[dict]:
         return self._rows(
