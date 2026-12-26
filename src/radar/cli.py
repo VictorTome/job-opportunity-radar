@@ -87,7 +87,7 @@ def cmd_run(args, profile, sources_cfg) -> int:
     if channels or not os.environ.get("CI"):
         store.mark_notified([r["key"] for r in result["core"] + result["bilingual"]])
     n_core, n_bi = len(result["core"]), len(result["bilingual"])
-    print(f"digest: core={n_core} bilingual={n_bi} sent={channels}")
+    print(f"shortlist: core={n_core} bilingual={n_bi} sent={channels}")
     return 0
 
 

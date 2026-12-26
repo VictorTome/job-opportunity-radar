@@ -37,7 +37,7 @@ search:
   # for English + Portuguese.
   bilingual_keywords: [portuguese, português, portugues, brazilian, pt-br]
 
-  exclude_title_keywords: [intern, internship, estágio, estagio, trainee, junior,
+  exclude_title_keywords: [intern, internship, estágio, estagio, trainee, junior, júnior, jr,
     director, vp, vice president, head of, principal, chief, data entry]
 
   # A location passes when it mentions one of these (or is just "Remote").

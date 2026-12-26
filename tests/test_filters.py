@@ -61,6 +61,8 @@ def test_off_field_rejected():
 def test_seniority_excluded():
     assert evaluate(job(title="Director of Data"), PROFILE, NOW).reason == "seniority/title"
     assert evaluate(job(title="Data Entry Clerk"), PROFILE, NOW).reason == "seniority/title"
+    jr = job(title="Pessoa Engenheira de BI JR")
+    assert evaluate(jr, PROFILE, NOW).reason == "seniority/title"
 
 
 def test_stale():

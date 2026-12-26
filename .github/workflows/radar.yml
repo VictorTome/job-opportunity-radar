@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  issues: write  # open/close the failure-alert issue
 
 concurrency:
   group: radar
@@ -42,3 +43,29 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: radar run
+
+      # Alerting: a failed run opens (or comments on) one issue, which GitHub emails
+      # to the owner; the next successful run closes it. No job data is written.
+      - name: Alert on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          n=$(gh issue list --label radar-failure --state open --json number -q '.[0].number')
+          if [ -n "$n" ]; then
+            gh issue comment "$n" --body "Failed again: $RUN_URL"
+          else
+            gh label create radar-failure --color B60205 --force >/dev/null
+            gh issue create --label radar-failure --title "Radar run failed" \
+              --body "The scheduled radar run failed: $RUN_URL"
+          fi
+
+      - name: Close failure alert
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for n in $(gh issue list --label radar-failure --state open --json number -q '.[].number'); do
+            gh issue close "$n" --comment "Recovered in run ${{ github.run_id }}."
+          done
