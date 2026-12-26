@@ -51,5 +51,6 @@ def fetch_all(sources_cfg: dict, client: httpx.Client | None = None) -> tuple[li
             jobs.extend(found)
         except Exception as exc:  # one bad source must not stop the run
             counts[name] = f"error: {type(exc).__name__}"
-            log.warning("source %s failed: %s", name, type(exc).__name__)
+            # The message (status code, URL) holds no job data, so it is safe in public logs.
+            log.warning("source %s failed: %s: %s", name, type(exc).__name__, str(exc)[:300])
     return jobs, counts
