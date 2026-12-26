@@ -81,3 +81,17 @@ def test_prepare_command_skips_without_resume(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'p.db'}")
     assert cli.cmd_prepare(SimpleNamespace(top=None), PROFILE, {}) == 0
     assert "no résumé" in capsys.readouterr().out
+
+
+def test_falls_back_when_model_rejects_forced_tool():
+    class Picky(FakeMessages):
+        def create(self, **kw):
+            if kw["tool_choice"]["type"] == "tool":
+                raise RuntimeError("400 tool_choice: type tool not supported for this model")
+            return super().create(**{**kw, "tool_choice": {"name": kw["tools"][0]["name"]}})
+
+    fake = SimpleNamespace(messages=Picky([[]]))
+    w = apply.Writer(PROFILE, "RESUME", client=fake)
+    packet, issues = w.prepare({"title": "X", "description": "Y"})
+    assert packet["headline"] == "Data Engineer" and issues == [] and w.force_tool is False
+    assert "Respond only by calling" in fake.messages.calls[-1]["messages"][0]["content"]

@@ -110,6 +110,7 @@ class Writer:
 
             client = anthropic.Anthropic()
         self.client = client
+        self.force_tool = True
         cfg = profile.get("application", {})
         self.model = cfg.get("model", DEFAULT_MODEL)
         self.max_chars = cfg.get("max_description_chars", 8000)
@@ -120,12 +121,19 @@ class Writer:
                                "text": REVIEW_PROMPT.format(resume=resume, facts=facts)}]
 
     def _call(self, system, tool, content: str, max_tokens: int) -> dict:
-        message = self.client.messages.create(
-            model=self.model, max_tokens=max_tokens, system=system, tools=[tool],
-            tool_choice={"type": "tool", "name": tool["name"]},
-            messages=[{"role": "user", "content": content}],
-        )
-        return _tool_input(message)
+        # Some models reject a forced tool choice; then ask for the tool in the prompt instead.
+        kwargs = dict(model=self.model, max_tokens=max_tokens, system=system, tools=[tool],
+                      messages=[{"role": "user", "content": content}])
+        if self.force_tool:
+            try:
+                return _tool_input(self.client.messages.create(
+                    **kwargs, tool_choice={"type": "tool", "name": tool["name"]}))
+            except Exception as exc:
+                if "tool_choice" not in str(exc):
+                    raise
+                self.force_tool = False
+        kwargs["messages"][0]["content"] += f"\n\nRespond only by calling the {tool['name']} tool."
+        return _tool_input(self.client.messages.create(**kwargs, tool_choice={"type": "auto"}))
 
     def draft(self, job: dict, feedback: list[str] | None = None) -> dict:
         posting = (
