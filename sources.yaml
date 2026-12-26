@@ -13,7 +13,9 @@ himalayas:            # remote jobs board; country filter keeps jobs open to Bra
 # (github.com/elliottdehn/open-jobs). Read in place with DuckDB; only matching
 # rows and needed columns are fetched. Filtered here to remote-eligible or
 # Brazil-based roles whose title matches the pattern.
+# Disabled for now: the host answers 403 to requests from GitHub Actions.
 open_jobs:
+  enabled: false
   max_age_days: 14
   max_rows: 500
   title_pattern: "data|analytics|analyst|etl|elt|\\bbi\\b|business intelligence|dbt|sql|python|automation|machine learning|\\bml\\b|\\bai\\b|llm|integration|logistics|supply chain|operations|portugu"
