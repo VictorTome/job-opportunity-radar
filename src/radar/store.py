@@ -50,6 +50,26 @@ CREATE TABLE IF NOT EXISTS job_events (
 )
 """
 
+# Application packets drafted for the best jobs, and private candidate documents
+# (the résumé lives in the database, not in this public repository).
+APPLICATIONS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS applications (
+    key TEXT PRIMARY KEY,
+    packet TEXT NOT NULL,
+    issues TEXT NOT NULL,
+    model TEXT,
+    created_at TEXT NOT NULL,
+    delivered_at TEXT
+)
+"""
+DOCUMENTS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS candidate_documents (
+    kind TEXT PRIMARY KEY,
+    content TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+)
+"""
+
 # Funnel stages in order; reaching a later stage implies the earlier ones.
 STAGES = ("shortlisted", "applied", "interview", "offer")
 
@@ -78,6 +98,8 @@ class Store:
             self.ph = "?"
         self._exec(SCHEMA)
         self._exec(EVENTS_SCHEMA)
+        self._exec(APPLICATIONS_SCHEMA)
+        self._exec(DOCUMENTS_SCHEMA)
 
     def _exec(self, sql: str, params: tuple = ()):
         cur = self.conn.cursor()
@@ -171,6 +193,42 @@ class Store:
             )
             return True
         return False
+
+    def get_document(self, kind: str) -> str | None:
+        rows = self._rows("SELECT content FROM candidate_documents WHERE kind = ?", (kind,))
+        return rows[0]["content"] if rows else None
+
+    def put_document(self, kind: str, content: str) -> None:
+        self._exec(
+            "INSERT INTO candidate_documents (kind, content, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT (kind) DO UPDATE SET content = excluded.content, "
+            "updated_at = excluded.updated_at",
+            (kind, content, _now()),
+        )
+
+    def to_prepare(self, limit: int, min_fit: int) -> list[dict]:
+        """Best open jobs in the main track that have a description and no packet yet."""
+        return self._rows(
+            "SELECT * FROM jobs WHERE scored_at IS NOT NULL AND priority > 0 "
+            "AND track = 'core' AND fit_score >= ? AND status IN ('new', 'shortlisted') "
+            "AND description IS NOT NULL AND description <> '' "
+            "AND key NOT IN (SELECT key FROM applications) "
+            "ORDER BY priority DESC LIMIT ?",
+            (min_fit, limit),
+        )
+
+    def save_packet(self, key: str, packet: str, issues: str, model: str) -> None:
+        self._exec(
+            "INSERT INTO applications (key, packet, issues, model, created_at) "
+            "VALUES (?, ?, ?, ?, ?) ON CONFLICT (key) DO NOTHING",
+            (key, packet, issues, model, _now()),
+        )
+
+    def undelivered_packets(self) -> list[dict]:
+        return self._rows(
+            "SELECT a.*, j.title, j.company, j.url, j.fit_score, j.priority FROM applications a "
+            "JOIN jobs j ON j.key = a.key WHERE a.delivered_at IS NULL ORDER BY j.priority DESC"
+        )
 
     def funnel(self) -> dict:
         """Counts per funnel stage plus the average fit score at each stage.

@@ -21,6 +21,7 @@ flowchart LR
     F -- candidate --> C[Claude assessment<br/>forced JSON tool call]
     C --> S
     S --> D[Digest<br/>Markdown · Telegram · webhook]
+    S --> W[Application packets<br/>writer + reviewer agents]
 ```
 
 ## How it works
@@ -31,7 +32,8 @@ flowchart LR
 4. **Assess (Claude).** Each candidate gets one call with a forced tool call, so the answer is always valid JSON. Claude rates six dimensions from 1 to 5 (role fit, skills match, seniority, domain, remote eligibility, growth) and picks a role archetype; the 0-100 fit score and an A-F grade are computed **in code** from weights in the profile, so the rubric can be tuned without re-prompting. It also returns location eligibility, contract type, estimated pay, why it fits, gaps and red flags. The instructions and the profile sit in a cached system prompt.
 5. **Rank and deliver.** Fit score is weighted by track. *Core* is the candidate's field. *Bilingual* covers roles outside the field that ask for English + Portuguese; these get a lower weight and a higher bar. The best new jobs go to a Markdown file and, optionally, to Telegram or a webhook (for example n8n → WhatsApp).
 6. **Track and learn.** The same table is the application tracker: `new → shortlisted → applied → interview → offer / rejected / discarded`. Every status change is logged, and `radar funnel` reports conversion between stages and the average fit score at each one, which shows whether the score actually predicts interviews.
-7. **Operate.** A failed scheduled run opens a `radar-failure` issue (GitHub emails it) and the next successful run closes it. A daily keep-alive stops the free database tier from pausing.
+7. **Prepare applications.** For the best open jobs, `radar prepare` drafts a packet: tailored headline and summary, résumé highlights that mirror the job's wording, a short cover letter, screening answers and the keywords matched or missing. A second Claude call audits the packet against the résumé and lists any claim the résumé does not support; the packet is redrafted once with that feedback, and anything still flagged is marked "check before sending". The résumé lives in the private database, not in this repository, and nothing is ever submitted automatically.
+8. **Operate.** A failed scheduled run opens a `radar-failure` issue (GitHub emails it) and the next successful run closes it. A daily keep-alive stops the free database tier from pausing.
 
 ## Sources
 
@@ -70,6 +72,7 @@ radar run                    # full run; writes out/digest-YYYY-MM-DD.md
 radar list                   # new jobs with their ids
 radar mark <id> applied      # update the tracker
 radar funnel                 # conversion by stage and avg fit score
+radar prepare --top 3        # draft + review application packets (out/applications/)
 pytest -q
 ```
 
@@ -98,7 +101,8 @@ src/radar/
   store.py      SQLite / Postgres persistence and tracker
   digest.py     Markdown and chat formats
   notify.py     Telegram / webhook delivery
-  cli.py        radar run | list | mark | check-sources
+  apply.py      application packets: writer + reviewer
+  cli.py        radar run | list | mark | funnel | prepare | check-sources
 tests/          parsers, filters, end-to-end run with a fake LLM
 ```
 
@@ -106,7 +110,7 @@ tests/          parsers, filters, end-to-end run with a fake LLM
 
 - [x] Phase 1: discovery, filtering, ranking, digest, tracker
 - [x] Phase 1.5: failure alerts, keep-alive, multi-criteria rubric with archetypes, outcome funnel, open-jobs source
-- [ ] Phase 2: tailored résumé and cover-letter drafts for shortlisted jobs
+- [x] Phase 2: application packets (tailored summary, highlights, cover letter, screening answers) with a reviewer agent
 - [ ] Phase 3: inbox triage of recruiter replies and interview scheduling (Gmail + Google Calendar, human approval before anything is sent)
 - [ ] Phase 4: dashboard with funnel metrics (found → applied → interview → offer)
 

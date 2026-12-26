@@ -44,6 +44,13 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: radar run
 
+      - name: Prepare application packets
+        env:
+          PROFILE_YAML: ${{ secrets.PROFILE_YAML }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: radar prepare
+
       # Alerting: a failed run opens (or comments on) one issue, which GitHub emails
       # to the owner; the next successful run closes it. No job data is written.
       - name: Alert on failure

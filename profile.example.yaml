@@ -72,6 +72,22 @@ scoring:
   min_fit_core: 60
   min_fit_bilingual: 70
 
+# Application packets (radar prepare). The résumé text is read from the database
+# table candidate_documents (kind = resume_document), never from this repository.
+application:
+  model: claude-sonnet-5-5
+  per_run: 5
+  min_fit: 70
+  min_priority: 60        # jobs at or above this keep their description for the writer
+  resume_document: resume_en
+  # Facts the writer may use in screening answers. Leave out anything not settled.
+  facts:
+    location: Goiânia, Brazil (UTC-3)
+    work_authorization: Brazilian citizen based in Brazil; available as a contractor through
+      own US or Brazilian company, or through an Employer of Record
+    english: fluent (8 years in the United States)
+    links: [github.com/VictorTome, medium.com/@victor.ltome]
+
 digest:
   top_core: 15
   top_bilingual: 5

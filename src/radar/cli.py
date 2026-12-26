@@ -130,6 +130,39 @@ def cmd_mark(args, profile, sources_cfg) -> int:
     return 0 if ok else 1
 
 
+def cmd_prepare(args, profile, sources_cfg) -> int:
+    import json
+
+    from radar.apply import Writer, packet_markdown
+
+    store = _store()
+    cfg = profile.get("application", {})
+    resume = store.get_document(cfg.get("resume_document", "resume_en"))
+    if not resume:
+        print("prepare skipped: no résumé in candidate_documents")
+        return 0
+    jobs = store.to_prepare(args.top or cfg.get("per_run", 5), cfg.get("min_fit", 70))
+    writer = Writer(profile, resume)
+    out = Path("out/applications")
+    out.mkdir(parents=True, exist_ok=True)
+    done = flagged = failed = 0
+    for job in jobs:
+        try:
+            packet, issues = writer.prepare(job)
+        except Exception as exc:
+            failed += 1
+            log.warning("packet failed: %s: %s", type(exc).__name__, str(exc)[:200])
+            continue
+        store.save_packet(job["key"], json.dumps(packet, ensure_ascii=False),
+                          json.dumps(issues, ensure_ascii=False), writer.model)
+        md = packet_markdown(job, packet, issues)
+        (out / f"{job['key']}.md").write_text(md, encoding="utf-8")
+        done += 1
+        flagged += bool(issues)
+    print(f"packets: prepared={done} flagged={flagged} failed={failed} candidates={len(jobs)}")
+    return 0
+
+
 def cmd_funnel(args, profile, sources_cfg) -> int:
     stages = _store().funnel()["stages"]
     previous = None
@@ -172,6 +205,9 @@ def main(argv: list[str] | None = None) -> int:
     mark.add_argument("key")
     mark.add_argument("status", choices=STATUSES)
 
+    prep = sub.add_parser("prepare", help="draft and review application packets for top jobs")
+    prep.add_argument("--top", type=int, help="max packets this run")
+
     sub.add_parser("funnel", help="conversion from scored jobs to offers, with avg fit")
 
     sub.add_parser("check-sources", help="test every source and print how many jobs it returns")
@@ -189,6 +225,7 @@ def main(argv: list[str] | None = None) -> int:
         "list": cmd_list,
         "mark": cmd_mark,
         "funnel": cmd_funnel,
+        "prepare": cmd_prepare,
         "check-sources": cmd_check_sources,
     }[args.command]
     return handler(args, profile, sources_cfg)
