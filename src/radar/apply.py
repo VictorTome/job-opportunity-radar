@@ -121,6 +121,22 @@ class Writer:
                                "text": REVIEW_PROMPT.format(resume=resume, facts=facts)}]
 
     def _call(self, system, tool, content: str, max_tokens: int) -> dict:
+        """One tool call, retried when the answer lacks the tool call or required fields."""
+        required = tool["input_schema"].get("required", [])
+        last: Exception | None = None
+        for _ in range(3):
+            try:
+                result = self._call_once(system, tool, content, max_tokens)
+            except ValueError as exc:  # no tool call in the answer
+                last = exc
+                continue
+            missing = [k for k in required if k not in result]
+            if not missing:
+                return result
+            last = ValueError(f"{tool['name']} missing fields: {', '.join(missing)}")
+        raise last or ValueError("no answer")
+
+    def _call_once(self, system, tool, content: str, max_tokens: int) -> dict:
         # Some models reject a forced tool choice; then ask for the tool in the prompt instead.
         kwargs = dict(model=self.model, max_tokens=max_tokens, system=system, tools=[tool],
                       messages=[{"role": "user", "content": content}])
@@ -144,11 +160,11 @@ class Writer:
         if feedback:
             posting += "\n\nA reviewer found these unsupported claims in your previous draft. " \
                        "Remove or fix every one:\n- " + "\n- ".join(feedback)
-        return self._call(self.writer_system, PACKET_TOOL, posting, 2000)
+        return self._call(self.writer_system, PACKET_TOOL, posting, 4000)
 
     def review(self, packet: dict) -> list[str]:
         result = self._call(self.review_system, REVIEW_TOOL,
-                            json.dumps(packet, ensure_ascii=False), 800)
+                            json.dumps(packet, ensure_ascii=False), 1500)
         return [c for c in result.get("unsupported_claims", []) if c.strip()]
 
     def prepare(self, job: dict) -> tuple[dict, list[str]]:
@@ -166,9 +182,10 @@ def packet_markdown(job: dict, packet: dict, issues: list[str]) -> str:
     if issues:
         lines += ["> **Check before sending.** The reviewer still flags:", ""]
         lines += [f"> - {i}" for i in issues] + [""]
-    lines += [f"**Headline:** {packet['headline']}", "", "## Summary", packet["summary"], "",
-              "## Highlights"] + [f"- {h}" for h in packet["highlights"]]
-    lines += ["", "## Cover letter", packet["cover_letter"], "", "## Screening answers"]
+    lines += [f"**Headline:** {packet.get('headline', '')}", "", "## Summary",
+              packet.get("summary", ""), "", "## Highlights"]
+    lines += [f"- {h}" for h in packet.get("highlights", [])]
+    lines += ["", "## Cover letter", packet.get("cover_letter", ""), "", "## Screening answers"]
     for qa in packet.get("screening_answers", []):
         lines += [f"**{qa['question']}**", qa["answer"], ""]
     lines += ["## Keywords",

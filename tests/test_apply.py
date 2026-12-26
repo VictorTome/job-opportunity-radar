@@ -95,3 +95,23 @@ def test_falls_back_when_model_rejects_forced_tool():
     packet, issues = w.prepare({"title": "X", "description": "Y"})
     assert packet["headline"] == "Data Engineer" and issues == [] and w.force_tool is False
     assert "Respond only by calling" in fake.messages.calls[-1]["messages"][0]["content"]
+
+
+def test_retries_incomplete_tool_answers():
+    class Flaky(FakeMessages):
+        def __init__(self):
+            super().__init__([[]])
+            self.drafts = 0
+
+        def create(self, **kw):
+            if kw["tool_choice"]["name"] == "record_application_packet":
+                self.drafts += 1
+                if self.drafts == 1:  # first answer cut short
+                    self.calls.append(kw)
+                    data = {"headline": "only"}
+                    return SimpleNamespace(content=[SimpleNamespace(type="tool_use", input=data)])
+            return super().create(**kw)
+
+    fake = SimpleNamespace(messages=Flaky())
+    packet, _ = apply.Writer(PROFILE, "R", client=fake).prepare({"title": "X", "description": "Y"})
+    assert packet["cover_letter"] and fake.messages.drafts == 2

@@ -149,13 +149,13 @@ def cmd_prepare(args, profile, sources_cfg) -> int:
     for job in jobs:
         try:
             packet, issues = writer.prepare(job)
+            md = packet_markdown(job, packet, issues)
         except Exception as exc:
             failed += 1
             log.warning("packet failed: %s: %s", type(exc).__name__, str(exc)[:200])
             continue
         store.save_packet(job["key"], json.dumps(packet, ensure_ascii=False),
                           json.dumps(issues, ensure_ascii=False), writer.model)
-        md = packet_markdown(job, packet, issues)
         (out / f"{job['key']}.md").write_text(md, encoding="utf-8")
         done += 1
         flagged += bool(issues)
