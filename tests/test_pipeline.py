@@ -138,3 +138,22 @@ def test_funnel_counts_furthest_stage(tmp_path):
     assert stages["applied"]["count"] == 2 and stages["applied"]["avg_fit"] == 80
     assert stages["interview"]["count"] == 1 and stages["interview"]["avg_fit"] == 90
     assert stages["offer"]["count"] == 0
+
+
+def test_descriptions_kept_for_strong_jobs_and_backfilled(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'd.db'}")
+    now = datetime.now(UTC)
+    strong = Job("t", "1", "Data Engineer", "A", "u", "Remote", "JD text", now)
+    weak = Job("t", "2", "Data Analyst", "B", "u", "Remote", "JD text", now)
+    for job in (strong, weak):
+        store.insert(job, "ok", "core")
+    store.save_assessment(strong.key, "core", 80, 80.0, "{}", keep_description=True)
+    store.save_assessment(weak.key, "core", 40, 40.0, "{}")
+    rows = {r["key"]: r for r in store.by_status("new")}
+    assert rows[strong.key]["description"] == "JD text"
+    assert rows[weak.key]["description"] is None
+    assert store.keys_missing_description(60) == set()
+    store.save_assessment(strong.key, "core", 80, 80.0, "{}")  # old behaviour dropped it
+    assert store.keys_missing_description(60) == {strong.key}
+    store.set_description(strong.key, "again")
+    assert store.keys_missing_description(60) == set()

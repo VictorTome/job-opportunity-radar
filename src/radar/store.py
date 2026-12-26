@@ -122,12 +122,26 @@ class Store:
             (limit,),
         )
 
-    def save_assessment(self, key: str, track: str, fit: int, prio: float, raw: str) -> None:
+    def save_assessment(
+        self, key: str, track: str, fit: int, prio: float, raw: str, keep_description: bool = False
+    ) -> None:
+        """Store the assessment. The description is kept only for jobs worth applying to,
+        because the application writer needs it; the rest is dropped to keep the table small."""
+        description = "" if keep_description else "description = NULL, "
         self._exec(
             "UPDATE jobs SET track = ?, fit_score = ?, priority = ?, assessment = ?, "
-            "scored_at = ?, description = NULL WHERE key = ?",
+            f"{description}scored_at = ? WHERE key = ?",
             (track, fit, prio, raw, _now(), key),
         )
+
+    def keys_missing_description(self, min_priority: float) -> set[str]:
+        rows = self._rows(
+            "SELECT key FROM jobs WHERE priority >= ? AND description IS NULL", (min_priority,)
+        )
+        return {r["key"] for r in rows}
+
+    def set_description(self, key: str, description: str) -> None:
+        self._exec("UPDATE jobs SET description = ? WHERE key = ?", (description, key))
 
     def to_notify(self, min_fit_core: int, min_fit_bilingual: int) -> list[dict]:
         """Unsent jobs above each track's bar, best first (priority already weights tracks)."""

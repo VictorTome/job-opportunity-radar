@@ -29,8 +29,14 @@ def cmd_run(args, profile, sources_cfg) -> int:
     print(f"fetched: {sum(v for v in per_source.values() if isinstance(v, int))} {per_source}")
 
     known = store.known_keys()
+    keep_min = profile.get("application", {}).get("min_priority", 60)
+    # Strong jobs scored before descriptions were kept get theirs back when seen again.
+    missing = store.keys_missing_description(keep_min) if not args.dry_run else set()
     fresh, seen = [], set()
     for job in jobs:
+        if job.key in missing and job.description:
+            store.set_description(job.key, job.description)
+            missing.discard(job.key)
         if job.key in known or job.key in seen or not job.title:
             continue
         seen.add(job.key)
@@ -63,12 +69,14 @@ def cmd_run(args, profile, sources_cfg) -> int:
                 failed += 1
                 log.warning("scoring failed: %s", type(exc).__name__)
                 continue
+            prio = priority(assessment, profile)
             store.save_assessment(
                 row["key"],
                 assessment.get("track", ""),
                 int(assessment.get("fit_score", 0)),
-                priority(assessment, profile),
+                prio,
                 dumps(assessment),
+                keep_description=prio >= keep_min,
             )
             scored += 1
         print(f"scored: {scored} failed: {failed}")
