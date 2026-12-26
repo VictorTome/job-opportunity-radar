@@ -111,7 +111,9 @@ def fetch_open_jobs(client, cfg: dict) -> list[Job]:
     import duckdb
 
     source = cfg.get("url", OPEN_JOBS_URL)
-    con = duckdb.connect()
+    # The host rejects DuckDB's default agent; identify the radar instead.
+    agent = "job-opportunity-radar/0.1 (+https://github.com/VictorTome/job-opportunity-radar)"
+    con = duckdb.connect(config={"custom_user_agent": agent})
     try:
         if source.startswith("http"):
             con.execute("INSTALL httpfs; LOAD httpfs;")
