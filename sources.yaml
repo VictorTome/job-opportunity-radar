@@ -9,6 +9,15 @@ himalayas:            # remote jobs board; country filter keeps jobs open to Bra
   queries: [data engineer, analytics engineer, data analyst, automation, machine learning,
             portuguese]
 
+# open-jobs: daily CC0 snapshot of ~1M open roles from many ATSs
+# (github.com/elliottdehn/open-jobs). Read in place with DuckDB; only matching
+# rows and needed columns are fetched. Filtered here to remote-eligible or
+# Brazil-based roles whose title matches the pattern.
+open_jobs:
+  max_age_days: 14
+  max_rows: 500
+  title_pattern: "data|analytics|analyst|etl|elt|\\bbi\\b|business intelligence|dbt|sql|python|automation|machine learning|\\bml\\b|\\bai\\b|llm|integration|logistics|supply chain|operations|portugu"
+
 # Company career pages. Add the board name from the company's careers URL:
 #   job-boards.greenhouse.io/<board>, jobs.lever.co/<board>, jobs.ashbyhq.com/<board>
 # Unknown boards are skipped with a warning.

@@ -13,6 +13,7 @@ SOURCE_NAMES = {
     "greenhouse": "Greenhouse",
     "lever": "Lever",
     "ashby": "Ashby",
+    "open_jobs": "open-jobs",
     "linkedin": "LinkedIn",
     "indeed": "Indeed",
     "wellfound": "Wellfound",

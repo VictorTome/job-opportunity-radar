@@ -7,7 +7,7 @@ import logging
 import httpx
 
 from radar.models import Job
-from radar.sources import ats, boards, email_alerts
+from radar.sources import ats, boards, datasets, email_alerts
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +19,7 @@ FETCHERS = {
     "greenhouse": ats.fetch_greenhouse,
     "lever": ats.fetch_lever,
     "ashby": ats.fetch_ashby,
+    "open_jobs": datasets.fetch_open_jobs,
     "email_alerts": email_alerts.fetch_email_alerts,
 }
 

@@ -9,10 +9,12 @@ flowchart LR
     subgraph Extract
         B[Job boards<br/>Remotive · Remote OK<br/>Himalayas · We Work Remotely]
         A[Career pages<br/>Greenhouse · Lever · Ashby]
+        O[open-jobs dataset<br/>~1M roles, Parquet via DuckDB]
         E[Alert emails via IMAP<br/>LinkedIn · Indeed · Wellfound]
     end
     B --> N[Normalize + de-duplicate]
     A --> N
+    O --> N
     E --> N
     N --> F{Rule pre-filter<br/>field · level<br/>location · age}
     F -- rejected --> S[(Postgres / SQLite)]
@@ -26,9 +28,10 @@ flowchart LR
 1. **Extract.** Each source returns a common `Job` record. A failing source is logged and skipped; the run continues.
 2. **De-duplicate.** The same opening often appears on several boards, so jobs are keyed by company + title. Anything already in the database is ignored. That makes runs idempotent and means no job is ever sent to the LLM twice.
 3. **Pre-filter (no tokens).** Rules in `profile.yaml` reject postings that are stale, out of field, too senior or junior, or closed to candidates in Brazil. Salary and work-authorization requirements are not filtered out; Claude reports them in the assessment. Every rejection is stored with its reason, so the filters can be audited and tuned.
-4. **Assess (Claude).** Each candidate gets one call with a forced tool call. The answer is always valid JSON: track, fit score, location eligibility, contract type, estimated pay, why it fits, gaps and red flags. The instructions and the profile sit in a cached system prompt.
+4. **Assess (Claude).** Each candidate gets one call with a forced tool call, so the answer is always valid JSON. Claude rates six dimensions from 1 to 5 (role fit, skills match, seniority, domain, remote eligibility, growth) and picks a role archetype; the 0-100 fit score and an A-F grade are computed **in code** from weights in the profile, so the rubric can be tuned without re-prompting. It also returns location eligibility, contract type, estimated pay, why it fits, gaps and red flags. The instructions and the profile sit in a cached system prompt.
 5. **Rank and deliver.** Fit score is weighted by track. *Core* is the candidate's field. *Bilingual* covers roles outside the field that ask for English + Portuguese; these get a lower weight and a higher bar. The best new jobs go to a Markdown file and, optionally, to Telegram or a webhook (for example n8n → WhatsApp).
-6. **Track.** The same table is the application tracker: `new → shortlisted → applied → interview → offer / rejected / discarded`.
+6. **Track and learn.** The same table is the application tracker: `new → shortlisted → applied → interview → offer / rejected / discarded`. Every status change is logged, and `radar funnel` reports conversion between stages and the average fit score at each one, which shows whether the score actually predicts interviews.
+7. **Operate.** A failed scheduled run opens a `radar-failure` issue (GitHub emails it) and the next successful run closes it. A daily keep-alive stops the free database tier from pausing.
 
 ## Sources
 
@@ -39,6 +42,7 @@ flowchart LR
 | [Himalayas](https://himalayas.app) | Public API | Searched with `country=Brazil` |
 | [We Work Remotely](https://weworkremotely.com) | RSS | |
 | Greenhouse, Lever, Ashby | Public job-board APIs | Companies listed in `sources.yaml` |
+| [open-jobs](https://github.com/elliottdehn/open-jobs) | Daily CC0 Parquet snapshot | Read in place with DuckDB: only matching rows and needed columns |
 | LinkedIn, Indeed, Wellfound | Your own job-alert emails (IMAP) | These sites have no public API and forbid scraping; alerts are the sanctioned channel |
 
 Every listing keeps its original URL and source, and applications always go through the original page.
@@ -65,6 +69,7 @@ radar run --dry-run -v       # fetch + filter only, no tokens, nothing saved
 radar run                    # full run; writes out/digest-YYYY-MM-DD.md
 radar list                   # new jobs with their ids
 radar mark <id> applied      # update the tracker
+radar funnel                 # conversion by stage and avg fit score
 pytest -q
 ```
 
@@ -87,7 +92,7 @@ GitHub pauses scheduled workflows after 60 days without repository activity. Re-
 
 ```
 src/radar/
-  sources/      boards.py · ats.py · email_alerts.py
+  sources/      boards.py · ats.py · datasets.py · email_alerts.py
   filters.py    rule pre-filter
   scoring.py    Claude assessment + ranking
   store.py      SQLite / Postgres persistence and tracker
@@ -100,6 +105,7 @@ tests/          parsers, filters, end-to-end run with a fake LLM
 ## Roadmap
 
 - [x] Phase 1: discovery, filtering, ranking, digest, tracker
+- [x] Phase 1.5: failure alerts, keep-alive, multi-criteria rubric with archetypes, outcome funnel, open-jobs source
 - [ ] Phase 2: tailored résumé and cover-letter drafts for shortlisted jobs
 - [ ] Phase 3: inbox triage of recruiter replies and interview scheduling (Gmail + Google Calendar, human approval before anything is sent)
 - [ ] Phase 4: dashboard with funnel metrics (found → applied → interview → offer)
