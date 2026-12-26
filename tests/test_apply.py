@@ -115,3 +115,9 @@ def test_retries_incomplete_tool_answers():
     fake = SimpleNamespace(messages=Flaky())
     packet, _ = apply.Writer(PROFILE, "R", client=fake).prepare({"title": "X", "description": "Y"})
     assert packet["cover_letter"] and fake.messages.drafts == 2
+
+
+def test_rejects_wrong_field_types():
+    assert apply._invalid_fields({**PACKET, "highlights": "<invoke/>"}, apply.PACKET_TOOL[
+        "input_schema"]) == ["highlights"]
+    assert apply._invalid_fields(PACKET, apply.PACKET_TOOL["input_schema"]) == []

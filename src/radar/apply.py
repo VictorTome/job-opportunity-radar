@@ -76,6 +76,9 @@ keywords_missing instead). Mirror the job's own wording where the résumé genui
 supports it, because applicant-tracking systems and AI screeners match on it. Plain, \
 confident, specific; no clichés ("passionate", "team player"). Answer screening questions \
 only with facts given; skip a question rather than guess salary, notice period or dates.
+Gaps go in keywords_missing only: the cover letter and highlights lead with strengths and \
+never list tools or years the candidate lacks; at most one closing line may say the \
+candidate ramps up quickly on new stacks.
 
 Résumé:
 {resume}
@@ -94,6 +97,24 @@ Résumé:
 Candidate facts (YAML):
 {facts}
 """
+
+
+_TYPES = {"string": str, "array": list, "object": dict}
+
+
+def _invalid_fields(result: dict, schema: dict) -> list[str]:
+    """Required fields that are missing, of the wrong type, or arrays holding non-strings."""
+    bad = []
+    for name in schema.get("required", []):
+        spec = schema["properties"].get(name, {})
+        value = result.get(name)
+        expected = _TYPES.get(spec.get("type"))
+        if value is None or (expected and not isinstance(value, expected)):
+            bad.append(name)
+        elif spec.get("type") == "array" and spec.get("items", {}).get("type") == "string" \
+                and not all(isinstance(v, str) and v.strip() for v in value):
+            bad.append(name)
+    return bad
 
 
 def _tool_input(message) -> dict:
@@ -122,7 +143,6 @@ class Writer:
 
     def _call(self, system, tool, content: str, max_tokens: int) -> dict:
         """One tool call, retried when the answer lacks the tool call or required fields."""
-        required = tool["input_schema"].get("required", [])
         last: Exception | None = None
         for _ in range(3):
             try:
@@ -130,10 +150,10 @@ class Writer:
             except ValueError as exc:  # no tool call in the answer
                 last = exc
                 continue
-            missing = [k for k in required if k not in result]
-            if not missing:
+            bad = _invalid_fields(result, tool["input_schema"])
+            if not bad:
                 return result
-            last = ValueError(f"{tool['name']} missing fields: {', '.join(missing)}")
+            last = ValueError(f"{tool['name']} invalid fields: {', '.join(bad)}")
         raise last or ValueError("no answer")
 
     def _call_once(self, system, tool, content: str, max_tokens: int) -> dict:
